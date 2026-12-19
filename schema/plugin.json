@@ -1,0 +1,8 @@
+{
+  "jupyter.lab.shortcuts": [],
+  "title": "jupyter-radiacode",
+  "description": "jupyter-radiacode settings.",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

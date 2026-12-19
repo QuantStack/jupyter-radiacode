@@ -1,0 +1,33 @@
+.spectrum-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.spectrum-axis {
+  stroke: var(--jp-ui-font-color2);
+  stroke-width: 1;
+}
+
+.spectrum-axis-label {
+  fill: var(--jp-ui-font-color2);
+  font-size: 10px;
+  font-family: var(--jp-ui-font-family);
+}
+
+.spectrum-line {
+  fill: none;
+  stroke: var(--jp-brand-color1);
+  stroke-width: 1.5;
+}
+
+.spectrum-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.spectrum-status {
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size1);
+}

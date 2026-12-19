@@ -1,0 +1,40 @@
+.colored-circle {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: bold;
+  margin: 0 8px;
+  border: solid 0.5px;
+}
+
+.connection-status-button {
+  width: 29px;
+  height: 29px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.connection-status-menu {
+  width: auto;
+  height: auto;
+}
+
+.colored-circle-text {
+  font-size: var(--jp-ui-font-size1);
+}
+
+.device-identifier-label {
+  user-select: none;
+  -webkit-user-select: none;
+  margin-right: 2px;
+}
+
+.jp-radiacode-panel-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}

@@ -1,0 +1,30 @@
+.radiacode-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.radiacode-controls button {
+  padding: 4px 12px;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+  border-radius: 2px;
+  background: var(--jp-layout-color2);
+  color: var(--jp-ui-font-color1);
+  cursor: pointer;
+  font-size: var(--jp-ui-font-size1);
+}
+
+.radiacode-controls button:hover {
+  background: var(--jp-layout-color3);
+}
+
+.radiacode-controls button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.radiacode-controls button.active {
+  background: var(--jp-brand-color1);
+  color: white;
+  border-color: var(--jp-brand-color1);
+}

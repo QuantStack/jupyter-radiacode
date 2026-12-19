@@ -1,0 +1,16 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v4.6.4
+_src_path: https://github.com/jupyterlab/extension-template
+advanced: false
+author_email: sylvain.corlay@quantstack.net
+author_name: Sylvain Corlay
+has_ai_rules: false
+has_binder: false
+has_settings: true
+kind: frontend
+labextension_name: jupyter-radiacode
+project_short_description: A JupyterLab extension to connect to a RadiaCode
+    radiation detector and spectrometer.
+python_name: ipyradiacode
+repository: https://github.com/QuantStack/jupyter-radiacode
+test: true

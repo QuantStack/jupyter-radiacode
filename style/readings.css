@@ -1,0 +1,43 @@
+.reading-value {
+  font-size: 32px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-unit {
+  font-size: var(--jp-ui-font-size1);
+  color: var(--jp-ui-font-color2);
+  margin-left: 6px;
+}
+
+.reading-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.reading-label {
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size1);
+  min-width: 120px;
+}
+
+.reading-error {
+  color: var(--jp-error-color1, #c00);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.device-info-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.device-info-table td {
+  padding: 4px 8px 4px 0;
+  vertical-align: top;
+}
+
+.device-info-table td:first-child {
+  color: var(--jp-ui-font-color2);
+  white-space: nowrap;
+}
