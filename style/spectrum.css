@@ -23,11 +23,25 @@
 
 .spectrum-controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
 
-.spectrum-status {
-  color: var(--jp-ui-font-color2);
-  font-size: var(--jp-ui-font-size1);
+.spectrum-controls button.jp-mod-styled {
+  height: 32px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+.spectrum-controls button.jp-mod-styled:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.spectrum-controls label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
 }

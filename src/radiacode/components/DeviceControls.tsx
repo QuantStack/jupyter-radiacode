@@ -8,7 +8,8 @@ export interface IDeviceControlsProps {
 
 /**
  * The device controls card: sound and vibration toggles, locator beep,
- * and dose / spectrum resets.
+ * and dose / spectrum resets. Buttons use the JupyterLab styled button
+ * classes, like the jupyter-movehub controls.
  */
 export default function DeviceControls({ device }: IDeviceControlsProps) {
   const info = useDeviceInfo(device);
@@ -30,12 +31,14 @@ export default function DeviceControls({ device }: IDeviceControlsProps) {
   const disabled = !info.connected || busy !== null;
 
   return (
-    <div className="dashboard-card">
-      <h2>Controls</h2>
-      {error !== '' && <div className="reading-error">{error}</div>}
+    <section className="dashboard-card">
+      <h2 className="dashboard-card-title">Controls</h2>
+      {error !== '' && <div className="dashboard-card-error">{error}</div>}
       <div className="radiacode-controls">
         <button
-          className={info.soundOn ? 'active' : ''}
+          type="button"
+          className={`jp-mod-styled ${info.soundOn ? 'jp-mod-accept' : ''}`}
+          aria-pressed={info.soundOn === true}
           disabled={disabled}
           onClick={() => run('sound', () => device.setSoundOn(!info.soundOn))}
           title="Toggle the device sound"
@@ -43,7 +46,9 @@ export default function DeviceControls({ device }: IDeviceControlsProps) {
           Sound {info.soundOn ? 'on' : 'off'}
         </button>
         <button
-          className={info.vibroOn ? 'active' : ''}
+          type="button"
+          className={`jp-mod-styled ${info.vibroOn ? 'jp-mod-accept' : ''}`}
+          aria-pressed={info.vibroOn === true}
           disabled={disabled}
           onClick={() => run('vibro', () => device.setVibroOn(!info.vibroOn))}
           title="Toggle the device vibration"
@@ -51,6 +56,8 @@ export default function DeviceControls({ device }: IDeviceControlsProps) {
           Vibration {info.vibroOn ? 'on' : 'off'}
         </button>
         <button
+          type="button"
+          className="jp-mod-styled"
           disabled={disabled}
           onClick={() => run('beep', () => device.beep())}
           title="Make the device beep and vibrate"
@@ -58,6 +65,8 @@ export default function DeviceControls({ device }: IDeviceControlsProps) {
           Beep
         </button>
         <button
+          type="button"
+          className="jp-mod-styled jp-mod-warn"
           disabled={disabled}
           onClick={() => run('dose-reset', () => device.doseReset())}
           title="Reset the accumulated dose measurement"
@@ -65,6 +74,8 @@ export default function DeviceControls({ device }: IDeviceControlsProps) {
           Reset dose
         </button>
         <button
+          type="button"
+          className="jp-mod-styled jp-mod-warn"
           disabled={disabled}
           onClick={() => run('spectrum-reset', () => device.spectrumReset())}
           title="Reset the current spectrum measurement"
@@ -72,6 +83,6 @@ export default function DeviceControls({ device }: IDeviceControlsProps) {
           Reset spectrum
         </button>
       </div>
-    </div>
+    </section>
   );
 }

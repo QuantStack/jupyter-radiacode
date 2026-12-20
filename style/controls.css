@@ -4,27 +4,22 @@
   gap: 8px;
 }
 
-.radiacode-controls button {
-  padding: 4px 12px;
-  border: var(--jp-border-width) solid var(--jp-border-color2);
-  border-radius: 2px;
-  background: var(--jp-layout-color2);
-  color: var(--jp-ui-font-color1);
+.radiacode-controls button.jp-mod-styled {
+  height: 32px;
+  padding: 0 12px;
   cursor: pointer;
-  font-size: var(--jp-ui-font-size1);
 }
 
-.radiacode-controls button:hover {
-  background: var(--jp-layout-color3);
+.radiacode-controls button.jp-mod-styled:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
-.radiacode-controls button:disabled {
-  opacity: 0.5;
-  cursor: default;
+.radiacode-controls button.jp-mod-styled:active {
+  outline: 2px solid var(--jp-accept-color-hover, var(--jp-brand-color0));
+  outline-offset: 2px;
 }
 
-.radiacode-controls button.active {
-  background: var(--jp-brand-color1);
-  color: white;
-  border-color: var(--jp-brand-color1);
+.radiacode-controls button.jp-mod-styled:disabled:active {
+  outline: none;
 }

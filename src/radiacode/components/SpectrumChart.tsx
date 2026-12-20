@@ -48,7 +48,7 @@ export default function SpectrumChart({ device }: ISpectrumChartProps) {
   const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
 
   let chart: React.ReactNode = (
-    <div className="spectrum-status">
+    <div className="dashboard-card-muted">
       No spectrum acquired yet. Click “Acquire spectrum” to read the current
       spectrum from the device.
     </div>
@@ -155,7 +155,7 @@ export default function SpectrumChart({ device }: ISpectrumChartProps) {
           </text>
           <path className="spectrum-line" d={path} />
         </svg>
-        <div className="spectrum-status">
+        <div className="dashboard-card-muted">
           Live time: {spectrum.duration.toFixed(0)} s — Total counts:{' '}
           {totalCounts} — Channels: {counts.length} — Calibration: a0=
           {a0.toFixed(3)}, a1={a1.toFixed(4)}, a2={a2.toExponential(2)}
@@ -165,27 +165,29 @@ export default function SpectrumChart({ device }: ISpectrumChartProps) {
   }
 
   return (
-    <div className="dashboard-card">
-      <h2>Energy spectrum</h2>
-      {error !== '' && <div className="reading-error">{error}</div>}
+    <section className="dashboard-card">
+      <h2 className="dashboard-card-title">Spectrum</h2>
+      {error !== '' && <div className="dashboard-card-error">{error}</div>}
       <div className="spectrum-controls">
         <button
+          type="button"
+          className="jp-mod-styled jp-mod-accept"
           disabled={!info.connected || busy}
           onClick={acquire}
           title="Read the current spectrum from the device"
         >
           {busy ? 'Acquiring…' : 'Acquire spectrum'}
         </button>
-        <label>
+        <label className="dashboard-card-muted">
           <input
             type="checkbox"
             checked={logScale}
             onChange={event => setLogScale(event.target.checked)}
-          />{' '}
+          />
           Log scale
         </label>
       </div>
       {chart}
-    </div>
+    </section>
   );
 }

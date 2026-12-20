@@ -7,7 +7,9 @@ export interface IRealTimeReadingsProps {
 }
 
 /**
- * The live dose rate, count rate and temperature readings card.
+ * The live dose rate, count rate, temperature and accumulated dose
+ * readings card, following the jupyter-movehub card design: muted labels
+ * on the left, values on the right.
  */
 export default function RealTimeReadings({ device }: IRealTimeReadingsProps) {
   const info = useDeviceInfo(device);
@@ -16,46 +18,46 @@ export default function RealTimeReadings({ device }: IRealTimeReadingsProps) {
     value === null ? '—' : value.toFixed(digits);
 
   return (
-    <div className="dashboard-card">
-      <h2>Real-time readings</h2>
-      {info.error !== '' && <div className="reading-error">{info.error}</div>}
-      <div>
-        <div className="reading-label">Dose rate</div>
-        <div className="reading-row">
-          <span className="reading-value">{formatValue(info.doseRate, 3)}</span>
-          <span className="reading-unit">{info.doseRateUnit}</span>
+    <section className="dashboard-card">
+      <h2 className="dashboard-card-title">Readings</h2>
+      {info.error !== '' && (
+        <div className="dashboard-card-error">{info.error}</div>
+      )}
+      <div className="device-info-row">
+        <span className="dashboard-card-muted">Dose rate</span>
+        <span className="dashboard-card-text">
+          {formatValue(info.doseRate, 3)} {info.doseRateUnit}
           {info.doseRateErr !== null && (
-            <span className="reading-unit">
+            <span className="dashboard-card-muted">
+              {' '}
               ± {info.doseRateErr.toFixed(1)}%
             </span>
           )}
-        </div>
+        </span>
       </div>
-      <div>
-        <div className="reading-label">Count rate</div>
-        <div className="reading-row">
-          <span className="reading-value">
-            {formatValue(info.countRate, 1)}
-          </span>
-          <span className="reading-unit">{info.countRateUnit}</span>
+      <div className="device-info-row">
+        <span className="dashboard-card-muted">Count rate</span>
+        <span className="dashboard-card-text">
+          {formatValue(info.countRate, 1)} {info.countRateUnit}
           {info.countRateErr !== null && (
-            <span className="reading-unit">
+            <span className="dashboard-card-muted">
+              {' '}
               ± {info.countRateErr.toFixed(1)}%
             </span>
           )}
-        </div>
+        </span>
       </div>
-      <div className="reading-row">
-        <span className="reading-label">Temperature</span>
-        <span>
+      <div className="device-info-row">
+        <span className="dashboard-card-muted">Temperature</span>
+        <span className="dashboard-card-text">
           {info.temperature === null
             ? '—'
             : `${info.temperature.toFixed(1)} °C`}
         </span>
       </div>
-      <div className="reading-row">
-        <span className="reading-label">Accumulated dose</span>
-        <span>
+      <div className="device-info-row">
+        <span className="dashboard-card-muted">Accumulated dose</span>
+        <span className="dashboard-card-text">
           {info.accumulatedDose === null
             ? '—'
             : `${info.accumulatedDose.toFixed(3)} ${info.doseRateUnit.replace(
@@ -64,6 +66,6 @@ export default function RealTimeReadings({ device }: IRealTimeReadingsProps) {
               )}`}
         </span>
       </div>
-    </div>
+    </section>
   );
 }
