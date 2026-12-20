@@ -6,10 +6,46 @@ export interface IDeviceControlsProps {
   device: RadiaCode;
 }
 
+interface IToggleRowProps {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  title: string;
+  onChange: (checked: boolean) => void;
+}
+
 /**
- * The device controls card: sound and vibration toggles, locator beep,
- * and dose / spectrum resets. Buttons use the JupyterLab styled button
- * classes, like the jupyter-movehub controls.
+ * A settings row with a switch control, following the dashboard card
+ * design: muted label on the left, toggle on the right.
+ */
+function ToggleRow({
+  label,
+  checked,
+  disabled,
+  title,
+  onChange
+}: IToggleRowProps) {
+  return (
+    <div className="device-info-row">
+      <span className="dashboard-card-muted">{label}</span>
+      <label className="toggle-switch" title={title}>
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={event => onChange(event.target.checked)}
+          aria-label={label}
+        />
+        <span className="toggle-slider" />
+      </label>
+    </div>
+  );
+}
+
+/**
+ * The device controls card: sound and vibration toggle switches, locator
+ * beep, and dose / spectrum resets. Buttons use the JupyterLab styled
+ * button classes, like the jupyter-movehub controls.
  */
 export default function DeviceControls({ device }: IDeviceControlsProps) {
   const info = useDeviceInfo(device);
@@ -34,27 +70,21 @@ export default function DeviceControls({ device }: IDeviceControlsProps) {
     <section className="dashboard-card">
       <h2 className="dashboard-card-title">Controls</h2>
       {error !== '' && <div className="dashboard-card-error">{error}</div>}
+      <ToggleRow
+        label="Sound"
+        checked={info.soundOn === true}
+        disabled={disabled}
+        title="Toggle the device sound"
+        onChange={on => run('sound', () => device.setSoundOn(on))}
+      />
+      <ToggleRow
+        label="Vibration"
+        checked={info.vibroOn === true}
+        disabled={disabled}
+        title="Toggle the device vibration"
+        onChange={on => run('vibro', () => device.setVibroOn(on))}
+      />
       <div className="radiacode-controls">
-        <button
-          type="button"
-          className={`jp-mod-styled ${info.soundOn ? 'jp-mod-accept' : ''}`}
-          aria-pressed={info.soundOn === true}
-          disabled={disabled}
-          onClick={() => run('sound', () => device.setSoundOn(!info.soundOn))}
-          title="Toggle the device sound"
-        >
-          Sound {info.soundOn ? 'on' : 'off'}
-        </button>
-        <button
-          type="button"
-          className={`jp-mod-styled ${info.vibroOn ? 'jp-mod-accept' : ''}`}
-          aria-pressed={info.vibroOn === true}
-          disabled={disabled}
-          onClick={() => run('vibro', () => device.setVibroOn(!info.vibroOn))}
-          title="Toggle the device vibration"
-        >
-          Vibration {info.vibroOn ? 'on' : 'off'}
-        </button>
         <button
           type="button"
           className="jp-mod-styled"
