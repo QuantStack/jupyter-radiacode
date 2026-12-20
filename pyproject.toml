@@ -37,6 +37,7 @@ test = [
 # Extra dependencies used by the example notebook.
 examples = [
     "matplotlib",
+    "scipy",
 ]
 
 [tool.hatch.version]
