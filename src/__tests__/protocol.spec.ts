@@ -5,6 +5,7 @@ import {
   concatBytes,
   decodeDataBuf,
   decodeSpectrum,
+  detectRealtimeSize,
   encodeSetTime,
   le16,
   le32,
@@ -12,9 +13,17 @@ import {
   parseSpecFormatVersion,
   requestHeader,
   ResponseAssembler,
+  scaleCountRate,
+  scaleDose,
   unwrapResponse
 } from '../radiacode/protocol/codec';
-import { COMMAND, VS } from '../radiacode/protocol/types';
+import {
+  COMMAND,
+  EventId,
+  VS,
+  VSFR,
+  VSFR_FORMATS
+} from '../radiacode/protocol/types';
 
 function bytes(...values: number[]): Uint8Array {
   return new Uint8Array(values);
@@ -39,8 +48,19 @@ describe('BytesBuffer', () => {
     expect(br.unpack('<h')).toEqual([-2]);
   });
 
-  it('reads null-terminated strings', () => {
-    const br = new BytesBuffer(bytes(0x61, 0x62, 0x00, 0x63));
+  it('decodes low-end register formats (bool/u8 in byte 0, u16 in bytes 0-1)', () => {
+    // The significant bytes of a VSFR value are in the low end of the u32.
+    const boolTrue = new BytesBuffer(le32(1));
+    expect(boolTrue.unpack(VSFR_FORMATS[VSFR.DS_UNITS]!)).toEqual([true]);
+    const boolFalse = new BytesBuffer(le32(0));
+    expect(boolFalse.unpack(VSFR_FORMATS[VSFR.DS_UNITS]!)).toEqual([false]);
+    const u8val = new BytesBuffer(le32(43));
+    expect(u8val.unpack(VSFR_FORMATS[VSFR.DISP_BRT]!)).toEqual([43]);
+  });
+
+  it('reads length-prefixed strings', () => {
+    // GET_VERSION strings: one length byte followed by ASCII bytes.
+    const br = new BytesBuffer(bytes(0x02, 0x61, 0x62, 0x63));
     expect(br.unpackString()).toBe('ab');
     expect(br.size()).toBe(1);
   });
@@ -234,6 +254,108 @@ describe('decodeDataBuf', () => {
       expect(records[0].eventParam1).toBe(42);
     }
   });
+
+  it('decodes alarm events with their extra rate payload', () => {
+    // Event id 9 (dose rate alarm 1) carries rate(f) + err(u16) after the
+    // base header; a following record must stay aligned.
+    const data = concatBytes(
+      bytes(0, 0x00, 0x07),
+      le32(0),
+      bytes(EventId.DOSE_RATE_ALARM1, 0x00),
+      le16(0),
+      leF32(0.5), // rate
+      le16(33), // rate error, in 0.1 %
+      rareRecord(1, 200)
+    );
+    const records = decodeDataBuf(data, baseTime);
+    expect(records.length).toBe(2);
+    const event = records[0];
+    expect(event.kind).toBe('event');
+    if (event.kind === 'event') {
+      expect(event.event).toBe(EventId.DOSE_RATE_ALARM1);
+      expect(event.rate).toBeCloseTo(0.5);
+      expect(event.rateErr).toBeCloseTo(3.3);
+    }
+    expect(records[1].kind).toBe('rare');
+  });
+
+  it('decodes dose counter records (gid 4)', () => {
+    const data = concatBytes(
+      bytes(0, 0x00, 0x04),
+      le32(0),
+      le32(123456),
+      le16(0)
+    );
+    const records = decodeDataBuf(data, baseTime);
+    expect(records.length).toBe(1);
+    expect(records[0].kind).toBe('dose-counter');
+    if (records[0].kind === 'dose-counter') {
+      expect(records[0].doseCounter).toBe(123456);
+    }
+  });
+
+  it('expands multi-sample blocks into individual records', () => {
+    // eid=1, gid=2 (DoseRateDB): samples_num(u16) + smpl_time(u32) then
+    // samples_num 16-byte records. smpl_time is in 10 ms units.
+    const sample = (count: number) =>
+      concatBytes(le32(count), leF32(10.0), leF32(0.001), le16(0), le16(0));
+    const data = concatBytes(
+      bytes(0, 0x01, 0x02),
+      le32(50), // ts_offset
+      le16(2), // samples_num
+      le32(100), // smpl_time: 100 * 10 ms = 1 s between samples
+      sample(100),
+      sample(200)
+    );
+    const records = decodeDataBuf(data, baseTime);
+    expect(records.length).toBe(2);
+    expect(records[0].kind).toBe('dose-rate-db');
+    expect(records[1].kind).toBe('dose-rate-db');
+    if (
+      records[0].kind === 'dose-rate-db' &&
+      records[1].kind === 'dose-rate-db'
+    ) {
+      expect(records[0].count).toBe(100);
+      expect(records[1].count).toBe(200);
+      expect(records[0].dt).toBe(baseTime + 500);
+      expect(records[1].dt).toBe(baseTime + 500 + 1000);
+    }
+  });
+
+  it('auto-detects the firmware 4.15 real-time record size (16 bytes)', () => {
+    // Firmware 4.15 appends one byte after rt_flags.
+    const realTimeV415 = (seq: number, tsOffset: number) =>
+      concatBytes(realTimeRecord(seq, tsOffset), bytes(0x00));
+    const data = concatBytes(realTimeV415(0, 100), rareRecord(1, 200));
+    expect(detectRealtimeSize(data)).toBe(16);
+    const records = decodeDataBuf(data, baseTime);
+    expect(records.length).toBe(2);
+    expect(records[0].kind).toBe('real-time');
+    expect(records[1].kind).toBe('rare');
+    if (records[0].kind === 'real-time') {
+      expect(records[0].countRate).toBeCloseTo(12.5);
+    }
+  });
+
+  it('detects the legacy 15-byte real-time record size', () => {
+    const data = concatBytes(realTimeRecord(0, 100), rareRecord(1, 200));
+    expect(detectRealtimeSize(data)).toBe(15);
+  });
+});
+
+describe('unit scaling', () => {
+  it('scales raw dose values to display units (raw x 1e7 = nSv/h)', () => {
+    // 0.06 µSv/h on the device screen is raw 6e-6.
+    expect(scaleDose(6e-6, 'µSv/h')).toBeCloseTo(0.06);
+    expect(scaleDose(6e-6, 'µR/h')).toBeCloseTo(6.0);
+    expect(scaleDose(6e-6, 'nSv/h')).toBeCloseTo(60.0);
+    expect(scaleDose(6e-6, 'µSv')).toBeCloseTo(0.06);
+  });
+
+  it('scales count rates to cpm when configured', () => {
+    expect(scaleCountRate(10, 'cps')).toBe(10);
+    expect(scaleCountRate(10, 'cpm')).toBe(600);
+  });
 });
 
 describe('decodeSpectrum', () => {
@@ -276,8 +398,16 @@ describe('decodeSpectrum', () => {
     expect(spectrum.counts).toEqual([5, 5, 7, 0, 300]);
   });
 
-  it('rejects unsupported format versions', () => {
-    expect(() => decodeSpectrum(spectrumHeader(), 7)).toThrow();
+  it('treats higher format versions as version 1', () => {
+    // No encoding other than v0/v1 has been observed in captured sessions;
+    // a device reporting a higher SpecFormatVersion is decoded as v1.
+    const payload = concatBytes(
+      spectrumHeader(),
+      le16((1 << 4) | 1),
+      bytes(42)
+    );
+    const spectrum = decodeSpectrum(payload, 7);
+    expect(spectrum.counts).toEqual([42]);
   });
 });
 

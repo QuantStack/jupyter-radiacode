@@ -68,16 +68,23 @@ export enum VSFR {
 
 /**
  * Struct formats of the VSFR values, used to decode batch register reads.
- * Only the registers used by this extension are listed.
+ *
+ * The significant byte(s) of a register value are in the LOW end of the
+ * returned u32 (verified against captured device sessions, see
+ * https://github.com/cdump/radiacode/pull/67): booleans and u8 values live
+ * in byte 0, u16 values in bytes 0-1.
  */
 export const VSFR_FORMATS: Partial<Record<VSFR, string>> = {
-  [VSFR.DEVICE_ON]: '3x?',
+  [VSFR.DEVICE_ON]: '?3x',
   [VSFR.DEVICE_TIME]: 'I',
-  [VSFR.SOUND_ON]: '3x?',
-  [VSFR.VIBRO_ON]: '3x?',
-  [VSFR.DS_UNITS]: '3x?',
-  [VSFR.USE_nSv_h]: '3x?',
-  [VSFR.CR_UNITS]: '3x?',
+  [VSFR.DISP_BRT]: 'B3x',
+  [VSFR.SOUND_ON]: '?3x',
+  [VSFR.VIBRO_ON]: '?3x',
+  [VSFR.PLAY_SIGNAL]: 'B3x',
+  [VSFR.DS_UNITS]: '?3x',
+  [VSFR.DOSE_RESET]: '?3x',
+  [VSFR.USE_nSv_h]: '?3x',
+  [VSFR.CR_UNITS]: '?3x',
   [VSFR.CPS]: 'I',
   [VSFR.DR_uR_h]: 'I',
   [VSFR.DS_uR]: 'I',
@@ -92,11 +99,14 @@ export interface IRealTimeData {
   kind: 'real-time';
   /** Timestamp in milliseconds since the Unix epoch. */
   dt: number;
-  /** Count rate, in counts per second (or per minute, see `CR_UNITS`). */
+  /** Count rate, in counts per second (raw protocol value). */
   countRate: number;
   /** Count rate error, in percent. */
   countRateErr: number;
-  /** Dose rate, in the device-configured unit (µSv/h or µR/h). */
+  /**
+   * Dose rate, in raw protocol units: multiply by 1e7 for nSv/h, 1e4 for
+   * µSv/h, 1e6 for µR/h (see `scaleDose` in codec.ts).
+   */
   doseRate: number;
   /** Dose rate error, in percent. */
   doseRateErr: number;
@@ -129,7 +139,7 @@ export interface IRareData {
   dt: number;
   /** Duration of the dose accumulation, in seconds. */
   duration: number;
-  /** Accumulated dose, in the device-configured unit (µSv or µR). */
+  /** Accumulated dose, in raw protocol units (same scaling as dose rate). */
   dose: number;
   /** Device temperature, in degrees Celsius. */
   temperature: number;
@@ -138,6 +148,57 @@ export interface IRareData {
   flags: number;
 }
 
+/** A dose counter record (data buffer, eid=0, gid=4). */
+export interface IDoseCounter {
+  kind: 'dose-counter';
+  dt: number;
+  doseCounter: number;
+  flags: number;
+}
+
+/** Device event identifiers (data buffer, eid=0, gid=7). */
+export enum EventId {
+  POWER_OFF = 0,
+  POWER_ON = 1,
+  LOW_BATTERY_SHUTDOWN = 2,
+  CHANGE_DEVICE_PARAMS = 3,
+  DOSE_RESET = 4,
+  USER_EVENT = 5,
+  BATTERY_EMPTY_ALARM = 6,
+  CHARGE_START = 7,
+  CHARGE_STOP = 8,
+  DOSE_RATE_ALARM1 = 9,
+  DOSE_RATE_ALARM2 = 10,
+  DOSE_RATE_OFFSCALE = 11,
+  DOSE_ALARM1 = 12,
+  DOSE_ALARM2 = 13,
+  DOSE_OFFSCALE = 14,
+  TEMPERATURE_TOO_LOW = 15,
+  TEMPERATURE_TOO_HIGH = 16,
+  TEXT_MESSAGE = 17,
+  MEMORY_SNAPSHOT = 18,
+  SPECTRUM_RESET = 19,
+  COUNT_RATE_ALARM1 = 20,
+  COUNT_RATE_ALARM2 = 21,
+  COUNT_RATE_OFFSCALE = 22
+}
+
+/**
+ * Event ids that carry an extra `rate(f) err(u16)` payload after the base
+ * event header (alarm / off-scale events, ids 9-14 and 20-22).
+ */
+export const RATE_EVENT_IDS: ReadonlySet<number> = new Set([
+  EventId.DOSE_RATE_ALARM1,
+  EventId.DOSE_RATE_ALARM2,
+  EventId.DOSE_RATE_OFFSCALE,
+  EventId.DOSE_ALARM1,
+  EventId.DOSE_ALARM2,
+  EventId.DOSE_OFFSCALE,
+  EventId.COUNT_RATE_ALARM1,
+  EventId.COUNT_RATE_ALARM2,
+  EventId.COUNT_RATE_OFFSCALE
+]);
+
 /** A device event record (data buffer, eid=0, gid=7). */
 export interface IEventData {
   kind: 'event';
@@ -145,10 +206,18 @@ export interface IEventData {
   event: number;
   eventParam1: number;
   flags: number;
+  /** Present on alarm / off-scale events (see RATE_EVENT_IDS). */
+  rate?: number;
+  rateErr?: number;
 }
 
 export type DataRecord =
-  IRealTimeData | IRawData | IDoseRateDB | IRareData | IEventData;
+  | IRealTimeData
+  | IRawData
+  | IDoseRateDB
+  | IRareData
+  | IDoseCounter
+  | IEventData;
 
 /** An energy spectrum returned by the `SPECTRUM` virtual string. */
 export interface ISpectrum {
@@ -178,7 +247,7 @@ export interface IDeviceInfo {
   doseRateErr: number | null;
   countRate: number | null;
   countRateErr: number | null;
-  /** 'µSv/h' or 'µR/h', depending on the device configuration. */
+  /** 'nSv/h', 'µSv/h' or 'µR/h', depending on the device configuration. */
   doseRateUnit: string;
   /** 'cps' or 'cpm', depending on the device configuration. */
   countRateUnit: string;

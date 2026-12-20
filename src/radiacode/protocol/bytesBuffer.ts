@@ -160,14 +160,16 @@ export class BytesBuffer {
     return values;
   }
 
-  /** Read a null-terminated string (consuming the terminator). */
+  /**
+   * Read a length-prefixed ASCII string: a single length byte followed by
+   * that many ASCII bytes (the format used by GET_VERSION and
+   * FW_SIGNATURE responses).
+   */
   unpackString(): string {
-    const start = this._pos;
-    while (this._pos < this._data.length && this._data[this._pos] !== 0) {
-      this._pos++;
-    }
-    const bytes = this._data.subarray(start, this._pos);
-    this._pos++; // consume the null terminator
+    const length = this._u8();
+    this._check(length);
+    const bytes = this._data.subarray(this._pos, this._pos + length);
+    this._pos += length;
     return new TextDecoder('ascii').decode(bytes);
   }
 }

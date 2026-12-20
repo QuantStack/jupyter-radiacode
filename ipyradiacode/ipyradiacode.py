@@ -291,7 +291,7 @@ class RadiaCodeWidget(DOMWidget):
 
     async def get_dose_rate_async(self, timeout=10.0):
         """Get the current dose rate, in the device-configured unit
-        (µSv/h or µR/h, see `dose_rate_unit`)."""
+        (nSv/h, µSv/h or µR/h, see `dose_rate_unit`)."""
         await self._poll(timeout)
         return self._device_info["doseRate"]
 
@@ -318,13 +318,13 @@ class RadiaCodeWidget(DOMWidget):
 
     async def get_accumulated_dose_async(self, timeout=10.0):
         """Get the accumulated dose, in the device-configured unit
-        (µSv or µR)."""
+        (nSv, µSv or µR)."""
         await self._poll(timeout)
         return self._device_info["accumulatedDose"]
 
     @property
     def dose_rate_unit(self):
-        """The unit of the dose rate readings ('µSv/h' or 'µR/h')."""
+        """The unit of the dose rate readings ('nSv/h', 'µSv/h' or 'µR/h')."""
         return self._device_info.get("doseRateUnit", "µSv/h")
 
     @property

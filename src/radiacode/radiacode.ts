@@ -13,6 +13,8 @@ import {
   le32,
   parseSpecFormatVersion,
   ResponseAssembler,
+  scaleCountRate,
+  scaleDose,
   unwrapResponse
 } from './protocol/codec';
 import {
@@ -35,6 +37,8 @@ import {
 const RESPONSE_TIMEOUT_MS = 10000;
 /** Interval between two data buffer polls. */
 const POLL_INTERVAL_MS = 1000;
+/** Interval between two DEVICE_TIME=0 keepalive writes. */
+const KEEPALIVE_INTERVAL_MS = 60000;
 /** Minimum firmware version supported by this extension. */
 const MIN_FIRMWARE_MAJOR = 4;
 const MIN_FIRMWARE_MINOR = 8;
@@ -62,9 +66,9 @@ export class RadiaCode extends BluetoothManager.Device {
   private _seq = 0;
   /** Serializes the command/response exchanges. */
   private _executeLock: Promise<any> = Promise.resolve();
-  private _baseTimeMs = 0;
   private _specFormatVersion = 0;
   private _pollTimer: any = null;
+  private _keepaliveTimer: any = null;
 
   constructor(native: BluetoothDevice) {
     super(native);
@@ -132,8 +136,6 @@ export class RadiaCode extends BluetoothManager.Device {
     // Sync the device clock with the host.
     await this.setLocalTime(new Date());
     await this.writeVSFR(VSFR.DEVICE_TIME, le32(0));
-    // Buffered record timestamps are relative to this base time.
-    this._baseTimeMs = Date.now() + 128000;
 
     const version = await this.fwVersion();
     const { major, minor } = version.target;
@@ -153,16 +155,24 @@ export class RadiaCode extends BluetoothManager.Device {
     this.deviceInfo.serialNumber = await this.serialNumber();
 
     // Read the configured display units and feedback settings.
-    const [dsUnits, crUnits, soundOn, vibroOn] = await this.readVSFRBatch([
-      VSFR.DS_UNITS,
-      VSFR.CR_UNITS,
-      VSFR.SOUND_ON,
-      VSFR.VIBRO_ON
-    ]);
-    // The real-time dose rate record is expressed in the unit configured
-    // on the device (Sv or R); the device uses a fixed 1 Sv = 100 R
-    // conversion internally.
-    this.deviceInfo.doseRateUnit = dsUnits ? 'µSv/h' : 'µR/h';
+    const [dsUnits, crUnits, useNSvH, soundOn, vibroOn] =
+      await this.readVSFRBatch([
+        VSFR.DS_UNITS,
+        VSFR.CR_UNITS,
+        VSFR.USE_nSv_h,
+        VSFR.SOUND_ON,
+        VSFR.VIBRO_ON
+      ]);
+    // DS_UNITS selects the Sievert vs Roentgen display family; when Sv is
+    // selected, USE_nSv_h selects nSv/h instead of µSv/h. The raw protocol
+    // dose values are scaled to the display unit in refresh() (raw × 1e7 =
+    // nSv/h, × 1e4 = µSv/h, × 1e6 = µR/h; the device uses a fixed
+    // 1 Sv = 100 R conversion).
+    this.deviceInfo.doseRateUnit = dsUnits
+      ? useNSvH
+        ? 'nSv/h'
+        : 'µSv/h'
+      : 'µR/h';
     this.deviceInfo.countRateUnit = crUnits ? 'cpm' : 'cps';
     this.deviceInfo.soundOn = soundOn;
     this.deviceInfo.vibroOn = vibroOn;
@@ -383,7 +393,9 @@ export class RadiaCode extends BluetoothManager.Device {
   /** Buffered measurement records (DATA_BUF virtual string). */
   async dataBuf(): Promise<DataRecord[]> {
     const r = await this.readVS(VS.DATA_BUF);
-    return decodeDataBuf(r.data(), this._baseTimeMs);
+    // Record timestamps are relative to the host wall-clock time at the
+    // moment the buffer is read; refresh the base time on every read.
+    return decodeDataBuf(r.data(), Date.now());
   }
 
   /** The current energy spectrum. */
@@ -450,6 +462,14 @@ export class RadiaCode extends BluetoothManager.Device {
         console.warn('RadiaCode polling failed', error);
       });
     }, POLL_INTERVAL_MS);
+    // Reassert DEVICE_TIME=0 every ~60 s for the whole session: this keeps
+    // the device's internal timestamp base pinned to the host "now" so the
+    // data-buffer ts_offset values stay small and don't drift.
+    this._keepaliveTimer = setInterval(() => {
+      this.writeVSFR(VSFR.DEVICE_TIME, le32(0)).catch(error => {
+        console.warn('RadiaCode DEVICE_TIME keepalive failed', error);
+      });
+    }, KEEPALIVE_INTERVAL_MS);
   }
 
   private _stopPolling(): void {
@@ -457,11 +477,16 @@ export class RadiaCode extends BluetoothManager.Device {
       clearInterval(this._pollTimer);
       this._pollTimer = null;
     }
+    if (this._keepaliveTimer !== null) {
+      clearInterval(this._keepaliveTimer);
+      this._keepaliveTimer = null;
+    }
   }
 
   /**
    * Poll the data buffer once and update `deviceInfo` with the latest
-   * real-time and status records.
+   * real-time and status records, scaled to the device-configured display
+   * units.
    */
   async refresh(): Promise<void> {
     try {
@@ -476,16 +501,28 @@ export class RadiaCode extends BluetoothManager.Device {
         }
       }
       if (realTime) {
-        this.deviceInfo.doseRate = realTime.doseRate;
+        // Raw protocol dose values are scaled to the display unit
+        // (raw × 1e7 = nSv/h, × 1e4 = µSv/h, × 1e6 = µR/h).
+        this.deviceInfo.doseRate = scaleDose(
+          realTime.doseRate,
+          this.deviceInfo.doseRateUnit
+        );
         this.deviceInfo.doseRateErr = realTime.doseRateErr;
-        this.deviceInfo.countRate = realTime.countRate;
+        this.deviceInfo.countRate = scaleCountRate(
+          realTime.countRate,
+          this.deviceInfo.countRateUnit
+        );
         this.deviceInfo.countRateErr = realTime.countRateErr;
         this.deviceInfo.flags = realTime.flags;
       }
       if (rare) {
         this.deviceInfo.temperature = rare.temperature;
         this.deviceInfo.batteryLevel = rare.chargeLevel;
-        this.deviceInfo.accumulatedDose = rare.dose;
+        // The accumulated dose uses the same raw scaling as the dose rate.
+        this.deviceInfo.accumulatedDose = scaleDose(
+          rare.dose,
+          this.deviceInfo.doseRateUnit.replace('/h', '')
+        );
       }
       this.deviceInfo.error = '';
     } catch (error) {
