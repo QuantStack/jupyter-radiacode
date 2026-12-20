@@ -42,6 +42,12 @@ const radiacodePairingInfo: IPairingInformation = {
   imageWidth: '300px'
 };
 
+/**
+ * The bluetooth manager, set by the register plugin. Used by the device
+ * factory to reuse an already-connected instance.
+ */
+let bluetoothManagerRef: IBluetoothManager | null = null;
+
 export const radiacodeRegistryItem: IDeviceTypeRegistryItem = {
   deviceType: 'RadiaCode',
   pairingInfo: radiacodePairingInfo,
@@ -51,6 +57,22 @@ export const radiacodeRegistryItem: IDeviceTypeRegistryItem = {
     optionalServices: [RADIACODE_SERVICE_UUID]
   },
   createDevice: async (native: BluetoothDevice) => {
+    // Reuse the existing instance when this device is already connected:
+    // a second instance would share the same GATT connection but keep an
+    // independent protocol state (sequence counter, response assembler,
+    // polling loop), so the two instances would steal each other's
+    // responses and the exchanges would fail with header mismatches.
+    const existing = bluetoothManagerRef?.deviceList.find(
+      (device): device is RadiaCode =>
+        device instanceof RadiaCode && device.native.id === native.id
+    );
+    if (existing) {
+      if (existing.isConnected && existing.native.gatt?.connected) {
+        return existing;
+      }
+      // Stale instance: clean it up before creating a new one.
+      existing.dispose();
+    }
     const device = new RadiaCode(native);
     await device.initDevice();
     return device;
@@ -96,6 +118,7 @@ const RadiaCodeRegisterPlugin: JupyterFrontEndPlugin<void> = {
     bluetoothManager: BluetoothManager
   ): void => {
     console.log('JupyterLab radiacode-register plugin is activated!');
+    bluetoothManagerRef = bluetoothManager;
     bluetoothManager.deviceTypeRegistry.added.connect(
       async (sender, registryItem) => {
         console.warn(

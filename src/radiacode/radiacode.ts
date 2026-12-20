@@ -63,6 +63,7 @@ export class RadiaCode extends BluetoothManager.Device {
   private _notifyCharacteristic: BluetoothRemoteGATTCharacteristic;
   private _assembler = new ResponseAssembler();
   private _pending: IPendingRequest | null = null;
+  private _responseQueue: Uint8Array[] = [];
   private _seq = 0;
   /** Serializes the command/response exchanges. */
   private _executeLock: Promise<any> = Promise.resolve();
@@ -98,6 +99,7 @@ export class RadiaCode extends BluetoothManager.Device {
         this.deviceInfo.connected = false;
         this.isConnected = false;
         this._stopPolling();
+        this._responseQueue = [];
         this._failPending(new Error('Bluetooth connection lost'));
       }
     });
@@ -183,6 +185,8 @@ export class RadiaCode extends BluetoothManager.Device {
 
   dispose(): void {
     this._stopPolling();
+    this._responseQueue = [];
+    this._failPending(new Error('Device disposed'));
     if (this._notifyCharacteristic) {
       this._notifyCharacteristic.removeEventListener(
         'characteristicvaluechanged',
@@ -209,10 +213,16 @@ export class RadiaCode extends BluetoothManager.Device {
     );
     try {
       const response = this._assembler.feed(chunk);
-      if (response !== null && this._pending) {
-        const pending = this._pending;
-        this._pending = null;
-        pending.resolve(response);
+      if (response !== null) {
+        if (this._pending) {
+          const pending = this._pending;
+          this._pending = null;
+          pending.resolve(response);
+        } else {
+          // No exchange is waiting right now: queue the response so a
+          // response arriving in a burst is not lost.
+          this._responseQueue.push(response);
+        }
       }
     } catch (error) {
       this._failPending(error);
@@ -268,12 +278,64 @@ export class RadiaCode extends BluetoothManager.Device {
     this._seq = (this._seq + 1) % 32;
     const request = buildRequest(command, seq, args);
 
+    // Drop anything left over from previous exchanges (e.g. stale
+    // responses queued by the device from an earlier session).
     this._assembler.reset();
-    const responsePromise = new Promise<Uint8Array>((resolve, reject) => {
+    this._responseQueue = [];
+    const deadline = Date.now() + RESPONSE_TIMEOUT_MS;
+
+    // Start waiting before writing, so responses arriving during the
+    // write are captured.
+    let waiter = this._nextResponse(deadline, command);
+
+    for (const chunk of chunkRequest(request)) {
+      await this._write(chunk);
+    }
+
+    // Wait for the response echoing our request header. Responses with a
+    // different header are stale or crossed (e.g. queued by the device
+    // from a previous session): discard them and keep waiting until the
+    // deadline.
+    while (true) {
+      const response = await waiter;
+      try {
+        return unwrapResponse(response, command, seq);
+      } catch (error) {
+        console.warn(
+          `Discarding unexpected response for command ${command}:`,
+          error
+        );
+        if (Date.now() >= deadline) {
+          throw error;
+        }
+        waiter = this._nextResponse(deadline, command);
+      }
+    }
+  }
+
+  /**
+   * Wait for the next complete response, either from the queue of
+   * already-received responses or from the next notifications, until
+   * the given deadline.
+   */
+  private _nextResponse(
+    deadline: number,
+    command: COMMAND
+  ): Promise<Uint8Array> {
+    const queued = this._responseQueue.shift();
+    if (queued) {
+      return Promise.resolve(queued);
+    }
+    return new Promise<Uint8Array>((resolve, reject) => {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        reject(new Error(`Response timeout for command ${command}`));
+        return;
+      }
       const timer = setTimeout(() => {
         this._pending = null;
         reject(new Error(`Response timeout for command ${command}`));
-      }, RESPONSE_TIMEOUT_MS);
+      }, remaining);
       this._pending = {
         resolve: response => {
           clearTimeout(timer);
@@ -285,13 +347,6 @@ export class RadiaCode extends BluetoothManager.Device {
         }
       };
     });
-
-    for (const chunk of chunkRequest(request)) {
-      await this._write(chunk);
-    }
-
-    const response = await responsePromise;
-    return unwrapResponse(response, command, seq);
   }
 
   /* ---------------------------------------------------------------- */
