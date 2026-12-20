@@ -8,7 +8,7 @@ export interface ISpectrumChartProps {
 }
 
 const WIDTH = 640;
-const HEIGHT = 320;
+const HEIGHT = 160;
 const MARGIN = { top: 16, right: 16, bottom: 40, left: 56 };
 
 /** Channel number to energy in keV, using the quadratic calibration. */
