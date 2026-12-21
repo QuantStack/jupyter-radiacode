@@ -1,6 +1,6 @@
 # ipyradiacode
 
-[![ipyradiacode](https://img.shields.io/badge/notebook-link-e2d610?logo=jupyter&logoColor=white)](https://notebook.link/@quantstack/radiacode)
+[![ipyradiacode](https://img.shields.io/badge/notebook-link-e2d610?logo=jupyter&logoColor=white)](https://notebook.link/github/QuantStack/jupyter-radiacode/lab/?path=examples/introduction.ipynb)
 
 A JupyterLab extension to connect to a [RadiaCode](https://www.radiacode.com/) radiation detector and spectrometer over Bluetooth, built on top of the [jupyter-bluetooth-manager](https://github.com/QuantStack/jupyter-bluetooth-manager).
 

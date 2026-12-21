@@ -1,0 +1,17 @@
+# Environment for running the ipyradiacode example notebook
+# (examples/introduction.ipynb), locally or via notebook.link.
+#
+# Create locally with:
+#   micromamba create -f environment.yaml
+#   micromamba activate jupyter-radiacode
+#   jupyter lab examples/introduction.ipynb
+name: jupyter-radiacode
+channels:
+  - https://prefix.dev/emscripten-forge/6x
+  - https://prefix.dev/conda-forge
+dependencies:
+  - xeus-python
+  - ipyradiacode
+  - matplotlib
+  - scipy
+  - numpy
